@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>プログラミング学習 - 解説充実版</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.4.12/ace.js" onerror="window.aceLoadError=true"></script>
+    <script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt.min.js" onerror="window.skulptLoadError=true"></script>
+    <script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt-stdlib.js"></script>
+
+    <style>
+        :root {
+            --bg-dark: #1e1e1e;
+            --sidebar-bg: #252526;
+            --border: #3e3e42;
+            --btn-run: #4CAF50;
+            --btn-compile: #007acc;
+            --matrix-color: #00ff41;
+        }
+
+        body {
+            margin: 0; padding: 0;
+            font-family: 'Segoe UI', sans-serif;
+            background-color: var(--bg-dark);
+            color: #d4d4d4;
+            display: flex; height: 100vh; overflow: hidden;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 250px; background-color: var(--sidebar-bg);
+            border-right: 1px solid var(--border);
+            display: flex; flex-direction: column;
+        }
+        .sidebar-header {
+            padding: 10px; font-weight: bold; color: #bbbbbb;
+            border-bottom: 1px solid var(--border);
+        }
+        .file-item {
+            padding: 10px 20px; cursor: pointer; border-bottom: 1px solid #333;
+            display: flex; align-items: center;
+        }
+        .file-item:hover { background-color: #2a2d2e; }
+        .file-item.active { background-color: #37373d; border-left: 4px solid #569cd6; }
+
+        /* Main View */
+        .main-view { flex: 1; display: flex; flex-direction: column; }
+        .top-bar {
+            height: 40px; display: flex; align-items: center; padding: 0 10px;
+            justify-content: space-between; border-bottom: 1px solid var(--border);
+            background-color: var(--sidebar-bg);
+        }
+
+        /* Buttons */
+        .btn-action {
+            border: none; color: white; padding: 6px 16px; cursor: pointer;
+            border-radius: 2px; font-weight: bold; font-family: inherit;
+        }
+        .btn-run { background-color: var(--btn-run); }
+        .btn-run:hover { background-color: #45a049; }
+        .btn-compile { background-color: var(--btn-compile); }
+        .btn-compile:hover { background-color: #0062a3; }
+        .btn-disabled { background-color: #555; cursor: not-allowed; opacity: 0.7; }
+
+        /* Editor & Terminal */
+        #editor-container { flex: 2; position: relative; }
+        #editor { position: absolute; top: 0; right: 0; bottom: 0; left: 0; font-size: 16px; }
+        #fallback-editor {
+            width: 100%; height: 100%; background: #1e1e1e; color: #d4d4d4;
+            border: none; padding: 10px; font-family: monospace; font-size: 16px;
+            display: none; box-sizing: border-box; resize: none; outline: none;
+        }
+
+        .terminal {
+            flex: 1; background-color: #121212; padding: 10px;
+            border-top: 1px solid #007acc; overflow-y: auto; font-family: 'Consolas', monospace;
+        }
+        .terminal-header { color: #888; font-size: 0.8rem; margin-bottom: 5px; display: flex; justify-content: space-between; }
+        #output { white-space: pre-wrap; line-height: 1.4; color: #ccc; }
+
+        /* Icon */
+        .exe-file {
+            display: inline-flex; flex-direction: column; align-items: center;
+            margin: 20px; padding: 10px; cursor: pointer; width: 80px; text-align: center;
+            border-radius: 4px; transition: 0.2s;
+        }
+        .exe-file:hover { background-color: rgba(255,255,255,0.1); border: 1px solid #555; }
+        .exe-icon { font-size: 2rem; margin-bottom: 5px; }
+
+        /* Matrix Style */
+        .binary-style .ace_content { color: var(--matrix-color) !important; background: black; }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <div class="sidebar-header">EXPLORER</div>
+    <div class="file-item active" onclick="app.loadFile('bin', this)">💾 0_Machine.bin</div>
+    <div class="file-item" onclick="app.loadFile('asm', this)">📄 1_Assembly.asm</div>
+    <div class="file-item" onclick="app.loadFile('c', this)">⚙️ 2_Compiler.c</div>
+    <div class="file-item" onclick="app.loadFile('py', this)">🐍 3_Interpreter.py</div>
+</div>
+
+<div class="main-view">
+    <div class="top-bar">
+        <span id="filename">0_Machine.bin</span>
+        <button id="action-btn" class="btn-action btn-disabled" onclick="app.run()">
+            🚫 人間には無理
+        </button>
+    </div>
+    
+    <div id="editor-container">
+        <div id="editor"></div>
+        <textarea id="fallback-editor"></textarea>
+    </div>
+
+    <div class="terminal">
+        <div class="terminal-header">
+            <span>TERMINAL</span><span id="status">Ready</span>
+        </div>
+        <div id="output">ファイルを選択してください。</div>
+        <div id="exe-area"></div>
+    </div>
+</div>
+
+<script>
+const app = {
+    editor: null,
+    mode: 'bin',
+    isAceActive: false,
+
+    // --- コンテンツデータ (ここを修正しました) ---
+    data: {
+        bin: {
+            name: '0_Machine.bin',
+            type: 'binary',
+            btn: '🚫 人間には無理',
+            btnClass: 'btn-disabled',
+            code: `01001000 01100101 01101100 01101100 
+01101111 00100000 01010111 01101111 
+01110010 01101100 01100100 00100001
+10111000 00000001 00000000 00000000
+10111011 00000010 00000000 00000000
+
+(機械語: CPUが直接理解できる0と1の羅列)`
+        },
+        asm: {
+            name: '1_Assembly.asm',
+            type: 'asm',
+            btn: '🚫 実行不可',
+            btnClass: 'btn-disabled',
+            // 解説コメントを復活させました
+            code: `; アセンブリ言語 (Assembly)
+; 機械語の「0と1」を、英単語(MOV, ADDなど)に
+; 1対1で置き換えたものです。
+
+MOV AX, 10    ; レジスタに10をセット
+ADD AX, 20    ; 20を足す
+INT 21h       ; 実行
+
+; 機械語よりはマシですが、
+; 人間の扱いやすさからは遠い言語です。
+; (ハードウェアに近い低水準言語)`
+        },
+        c: {
+            name: '2_Compiler.c',
+            type: 'compiler',
+            btn: '🛠 コンパイル',
+            btnClass: 'btn-compile',
+            code: `// コンパイラ方式 (C言語など)
+// ソースコードを全て読み込み、一括して機械語に翻訳します。
+
+#include <stdio.h>
+
+int main() {
+    printf("--- コンパイラ方式 ---\\n");
+    printf("大規模システムの記述によく使われます。\\n");
+    printf("実行ファイルを作るため、動作は高速です。\\n");
+    return 0;
+}`
+        },
+        py: {
+            name: '3_Interpreter.py',
+            type: 'interpreter',
+            btn: '▶ 実行',
+            btnClass: 'btn-run',
+            code: `# インタプリタ方式 (Pythonなど)
+# 1行ずつ翻訳して実行するため、すぐに動かせます。
+
+print("--- Python実行中 ---")
+
+for i in range(3):
+    print(i, "回目: 書きやすくて分かりやすい！")
+
+print("完了")`
+        }
+    },
+
+    // --- アプリ初期化 ---
+    init: function() {
+        if (window.ace && !window.aceLoadError) {
+            try {
+                this.editor = ace.edit("editor");
+                this.editor.setTheme("ace/theme/twilight");
+                this.editor.setShowPrintMargin(false);
+                this.editor.setFontSize(16);
+                this.isAceActive = true;
+            } catch(e) { this.useFallback(); }
+        } else { this.useFallback(); }
+
+        this.loadFile('bin', document.querySelector('.file-item'));
+    },
+
+    useFallback: function() {
+        document.getElementById('editor').style.display = 'none';
+        const ta = document.getElementById('fallback-editor');
+        ta.style.display = 'block';
+        this.isAceActive = false;
+        document.getElementById('output').innerText += "\n[System] 簡易エディタモードで起動中。";
+    },
+
+    loadFile: function(key, el) {
+        this.mode = key;
+        const d = this.data[key];
+
+        document.querySelectorAll('.file-item').forEach(i => i.classList.remove('active'));
+        if(el) el.classList.add('active');
+        
+        document.getElementById('filename').innerText = d.name;
+        const btn = document.getElementById('action-btn');
+        btn.innerText = d.btn;
+        btn.className = 'btn-action ' + d.btnClass;
+
+        if (this.isAceActive) {
+            this.editor.setValue(d.code, -1);
+            if (key === 'c') this.editor.session.setMode("ace/mode/c_cpp");
+            else if (key === 'py') this.editor.session.setMode("ace/mode/python");
+            else this.editor.session.setMode("ace/mode/text");
+            
+            this.editor.setReadOnly(key === 'bin' || key === 'asm');
+            
+            if(key === 'bin') document.getElementById('editor').classList.add('binary-style');
+            else document.getElementById('editor').classList.remove('binary-style');
+        } else {
+            const ta = document.getElementById('fallback-editor');
+            ta.value = d.code;
+            ta.readOnly = (key === 'bin' || key === 'asm');
+        }
+
+        document.getElementById('output').innerText = "";
+        document.getElementById('exe-area').innerHTML = "";
+    },
+
+    getCode: function() {
+        return this.isAceActive ? this.editor.getValue() : document.getElementById('fallback-editor').value;
+    },
+
+    // --- 実行処理 ---
+    run: function() {
+        const term = document.getElementById('output');
+        const exeArea = document.getElementById('exe-area');
+
+        if (this.mode === 'c') {
+            term.innerText = "> gcc source.c -o a.out\nコンパイル中...\n";
+            setTimeout(() => {
+                term.innerText += "成功！実行ファイル生成。\n↓下のアイコンをダブルクリック↓";
+                exeArea.innerHTML = `
+                    <div class="exe-file" ondblclick="app.runCExe()">
+                        <div class="exe-icon">🔲</div><div>a.out</div>
+                    </div>`;
+            }, 800);
+        }
+        else if (this.mode === 'py') {
+            term.innerText = "";
+            document.getElementById('status').innerText = "Running...";
+            const code = this.getCode();
+
+            // エンジンがある場合
+            if (window.Sk && !window.skulptLoadError) {
+                Sk.configure({
+                    output: (t) => { term.innerText += t; },
+                    read: (x) => {
+                         if (Sk.builtinFiles === undefined || Sk.builtinFiles["files"][x] === undefined)
+                            throw "File not found: '" + x + "'";
+                        return Sk.builtinFiles["files"][x];
+                    },
+                    execLimit: 5000 
+                });
+                Sk.misceval.asyncToPromise(() => {
+                    return Sk.importMainWithBody("<stdin>", false, code, true);
+                }).then(() => {
+                    document.getElementById('status').innerText = "Finished";
+                    term.innerText += "\n[完了]";
+                }).catch((err) => {
+                    term.innerText += "\nエラー: " + err.toString();
+                    document.getElementById('status').innerText = "Error";
+                });
+            } 
+            // エンジンがない場合のデモモード
+            else {
+                term.innerText += "[Note] デモモードで実行します(通信環境の影響等)\n----------------\n";
+                this.simulatePythonOutput(term);
+            }
+        }
+    },
+
+    runCExe: function() {
+        const term = document.getElementById('output');
+        term.innerText += "\n\n> ./a.out\n--- コンパイラ方式 ---\n実行ファイルを作るため、動作は高速です。\n[Process finished]";
+    },
+
+    simulatePythonOutput: function(term) {
+        const lines = ["--- Python実行中 ---", "0 回目: 書きやすくて分かりやすい！", "1 回目: 書きやすくて分かりやすい！", "2 回目: 書きやすくて分かりやすい！", "完了"];
+        let i = 0;
+        const interval = setInterval(() => {
+            if (i >= lines.length) {
+                clearInterval(interval);
+                document.getElementById('status').innerText = "Finished (Demo)";
+            } else {
+                term.innerText += lines[i] + "\n";
+                i++;
+            }
+        }, 300);
+    }
+};
+
+window.onload = function() { app.init(); };
+</script>
+</body>
+</html>
